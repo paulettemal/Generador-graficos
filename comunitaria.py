@@ -162,7 +162,7 @@ for pregunta, tipo in preguntas_analizar:
     print(f"\nProcesando: {pregunta[:50]}...")
     
     if pregunta not in df.columns:
-        print(f"⚠ Pregunta no encontrada en el dataset")
+        print(f"Pregunta no encontrada en el dataset")
         continue
     
     match = re.match(r'(\d+)\.', pregunta)
