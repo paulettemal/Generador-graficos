@@ -22,12 +22,15 @@ rcParams['lines.linewidth'] = 1.5
 
 ieee_colors = ['#003f5c', '#58508d', '#bc5090', '#ff6361', '#ffa600', '#2f4b7c', '#665191', '#a05195', '#d45087', '#f95d6a']
 
-df = pd.read_excel('c.xlsx')
+ruta_completa = 'c.xlsx'
+df = pd.read_excel(ruta_completa)
 
 print(f"Total de respuestas: {len(df)}")
 
 if not os.path.exists('graficos'):
     os.makedirs('graficos')
+
+# ============================================================================
 
 preguntas_analizar = [
     ('6. ¿Sabe qué es la Inteligencia Artificial (IA)? ', 'simple'),
@@ -121,15 +124,15 @@ def crear_grafico_pie(data, titulo, num_pregunta):
         autotext.set_fontsize(13)
     
     ax.legend(wedges, data_filtrado.index,
-                title="Categorías",
-                loc="upper center",
-                bbox_to_anchor=(0.5, -0.05),
-                fontsize=12,
-                title_fontsize=13,
-                ncol=min(2, len(data_filtrado)),
-                frameon=True,
-                fancybox=True,
-                shadow=True)
+              title="Categorías",
+              loc="upper center",
+              bbox_to_anchor=(0.5, -0.05),
+              fontsize=12,
+              title_fontsize=13,
+              ncol=min(2, len(data_filtrado)),
+              frameon=True,
+              fancybox=True,
+              shadow=True)
     
     ax.set_title(titulo_multilinea, fontweight='bold', pad=20, fontsize=14)
     
@@ -143,17 +146,26 @@ def procesar_respuestas_multiples(serie, pregunta_num):
     todas_opciones = []
     
     for respuesta in serie.dropna():
-        opciones = re.split(r'[,;\n]', str(respuesta))
+        if pregunta_num == '13':
+            respuesta_str = str(respuesta)
+            respuesta_str = respuesta_str.replace('Creación de materiales visuales, como imágenes, audios y videos', 
+                                                   'MATERIALES_VISUALES_TEMP')
+            opciones = re.split(r'[,;\n]', respuesta_str)
+        else:
+            opciones = re.split(r'[,;\n]', str(respuesta))
+            
         for opcion in opciones:
             opcion_limpia = opcion.strip()
             if opcion_limpia:
+                if pregunta_num == '13' and opcion_limpia == 'MATERIALES_VISUALES_TEMP':
+                    opcion_limpia = 'Creación de materiales visuales como imágenes, audios y videos'
                 todas_opciones.append(opcion_limpia)
     
     conteo = pd.Series(todas_opciones).value_counts()
     return conteo
 
 print("\n" + "="*80)
-print("GENERANDO GRÁFICOS INDIVIDUALES DE PREGUNTAS")
+print("GENERANDO GRÁFICOS INDIVIDUALES (PREGUNTAS 6-22)")
 print("="*80)
 
 contador_grafico = 6
@@ -162,7 +174,7 @@ for pregunta, tipo in preguntas_analizar:
     print(f"\nProcesando: {pregunta[:50]}...")
     
     if pregunta not in df.columns:
-        print(f"Pregunta no encontrada en el dataset")
+        print(f"⚠ Pregunta no encontrada en el dataset")
         continue
     
     match = re.match(r'(\d+)\.', pregunta)
@@ -192,7 +204,7 @@ for pregunta, tipo in preguntas_analizar:
 # ============================================================================
 
 print("\n" + "="*80)
-print("GENERANDO GRÁFICO COMPARATIVO: UTILIDAD VS PREPARACIÓN")
+print("GENERANDO GRÁFICO COMPARATIVO UTILIDAD VS PREPARACIÓN")
 print("="*80)
 
 col_utilidad = '16. ¿Qué tanto cree que puede ayudarle la IA Generativa en sus actividades docentes y/o administrativas?  '
@@ -243,113 +255,85 @@ for respuesta, count in conteo_preparacion.items():
     orden = mapeo_preparacion.get(respuesta, 0)
     preparacion_normalizado[etiqueta] = (count, orden)
 
-todas_categorias = set()
-for cat in utilidad_normalizado.keys():
-    todas_categorias.add(cat)
-for cat in preparacion_normalizado.keys():
-    todas_categorias.add(cat)
+categorias_utilidad_orden = ['Nada', 'Poco', 'Moderadamente', 'Bastante', 'Muchísimo']
+categorias_preparacion_orden = ['Nada\npreparado', 'Poco\npreparado', 'Neutral', 'Bien\npreparado', 'Muy\npreparado']
 
-niveles = ['Nivel 1\n(Bajo)', 'Nivel 2\n(Moderado)', 'Nivel 3\n(Alto)', 'Nivel 4\n(Muy Alto)']
+utilidad_valores = []
+for cat in categorias_utilidad_orden:
+    if cat in utilidad_normalizado:
+        utilidad_valores.append(utilidad_normalizado[cat][0])
+    else:
+        utilidad_valores.append(0)
 
-utilidad_agrupada = [0, 0, 0, 0]
-preparacion_agrupada = [0, 0, 0, 0]
+preparacion_valores = []
+for cat in ['Nada preparado', 'Poco preparado', 'Neutral', 'Bien preparado', 'Muy preparado']:
+    if cat in preparacion_normalizado:
+        preparacion_valores.append(preparacion_normalizado[cat][0])
+    else:
+        preparacion_valores.append(0)
 
-for cat, (count, orden) in utilidad_normalizado.items():
-    if orden >= 1:
-        utilidad_agrupada[orden - 1] = count
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 7))
 
-for cat, (count, orden) in preparacion_normalizado.items():
-    if cat == 'Nada preparado':
-        preparacion_agrupada[0] += count
-    elif cat == 'Poco preparado':
-        preparacion_agrupada[1] += count
-    elif cat == 'Neutral':
-        preparacion_agrupada[2] += count
-    elif cat in ['Bien preparado', 'Muy preparado']:
-        preparacion_agrupada[3] += count
+x1 = np.arange(len(categorias_utilidad_orden))
+barras1 = ax1.bar(x1, utilidad_valores, 
+                  color=ieee_colors[0], 
+                  edgecolor='black', 
+                  linewidth=0.8)
 
-fig, ax = plt.subplots(figsize=(12, 7))
+for i, (barra, valor) in enumerate(zip(barras1, utilidad_valores)):
+    if valor > 0:
+        ax1.text(barra.get_x() + barra.get_width()/2., barra.get_height(),
+                f'{int(valor)}',
+                ha='center', va='bottom', fontweight='bold', fontsize=11)
 
-x = np.arange(len(niveles))
-ancho = 0.35
+ax1.set_xlabel('Nivel de utilidad percibida', fontweight='bold', fontsize=13)
+ax1.set_ylabel('Número de respuestas', fontweight='bold', fontsize=13)
+ax1.set_title('Percepción de utilidad de la IA Generativa\nen actividades docentes',
+             fontweight='bold', pad=20, fontsize=14)
+ax1.set_xticks(x1)
+ax1.set_xticklabels(categorias_utilidad_orden, fontsize=11)
+ax1.grid(True, axis='y', alpha=0.3, linestyle='--', linewidth=0.5)
+ax1.set_axisbelow(True)
+ax1.spines['top'].set_visible(False)
+ax1.spines['right'].set_visible(False)
+ax1.set_ylim(0, max(max(utilidad_valores), max(preparacion_valores)) + 2)
 
-barras1 = ax.bar(x - ancho/2, utilidad_agrupada, ancho, 
-                 label='Percepción de utilidad', 
-                 color=ieee_colors[0], 
-                 edgecolor='black', 
-                 linewidth=0.8)
+x2 = np.arange(len(categorias_preparacion_orden))
+barras2 = ax2.bar(x2, preparacion_valores, 
+                  color=ieee_colors[2], 
+                  edgecolor='black', 
+                  linewidth=0.8)
 
-barras2 = ax.bar(x + ancho/2, preparacion_agrupada, ancho, 
-                 label='Preparación percibida', 
-                 color=ieee_colors[2], 
-                 edgecolor='black', 
-                 linewidth=0.8)
+for i, (barra, valor) in enumerate(zip(barras2, preparacion_valores)):
+    if valor > 0:
+        ax2.text(barra.get_x() + barra.get_width()/2., barra.get_height(),
+                f'{int(valor)}',
+                ha='center', va='bottom', fontweight='bold', fontsize=11)
 
-def agregar_etiquetas(barras):
-    for barra in barras:
-        altura = barra.get_height()
-        if altura > 0:
-            ax.text(barra.get_x() + barra.get_width()/2., altura,
-                   f'{int(altura)}',
-                   ha='center', va='bottom', fontweight='bold', fontsize=11)
+ax2.set_xlabel('Nivel de preparación percibida', fontweight='bold', fontsize=13)
+ax2.set_ylabel('Número de respuestas', fontweight='bold', fontsize=13)
+ax2.set_title('Preparación percibida para integrar\nla IA en la enseñanza',
+             fontweight='bold', pad=20, fontsize=14)
+ax2.set_xticks(x2)
+ax2.set_xticklabels(categorias_preparacion_orden, fontsize=11)
+ax2.grid(True, axis='y', alpha=0.3, linestyle='--', linewidth=0.5)
+ax2.set_axisbelow(True)
+ax2.spines['top'].set_visible(False)
+ax2.spines['right'].set_visible(False)
+ax2.set_ylim(0, max(max(utilidad_valores), max(preparacion_valores)) + 2)
 
-agregar_etiquetas(barras1)
-agregar_etiquetas(barras2)
-
-ax.set_xlabel('Nivel de percepción', fontweight='bold', fontsize=13)
-ax.set_ylabel('Número de respuestas', fontweight='bold', fontsize=13)
-ax.set_title('Comparativa: Percepción de utilidad de la IA Generativa\nvs. Preparación para su integración',
-            fontweight='bold', pad=20, fontsize=14)
-ax.set_xticks(x)
-ax.set_xticklabels(niveles)
-ax.legend(loc='upper left', frameon=True, fancybox=True, shadow=True)
-
-ax.grid(True, axis='y', alpha=0.3, linestyle='--', linewidth=0.5)
-ax.set_axisbelow(True)
-ax.spines['top'].set_visible(False)
-ax.spines['right'].set_visible(False)
+fig.suptitle('Comparativa: Percepción de utilidad vs. Preparación para integrar IA',
+             fontweight='bold', fontsize=16, y=0.98)
 
 plt.tight_layout()
 plt.savefig('graficos/comparativa_utilidad_preparacion.png', dpi=300, bbox_inches='tight')
+plt.close()
 print("Gráfico comparativo generado: graficos/comparativa_utilidad_preparacion.png")
-
-print("\n" + "="*70)
-print("ANÁLISIS DE LA PARADOJA: Utilidad percibida vs. Preparación real")
-print("="*70)
-
-total_utilidad = sum(utilidad_agrupada)
-total_preparacion = sum(preparacion_agrupada)
-
-util_positiva = (utilidad_agrupada[2] + utilidad_agrupada[3]) / total_utilidad * 100
-prep_positiva = (preparacion_agrupada[2] + preparacion_agrupada[3]) / total_preparacion * 100
-
-print(f"\nUtilidad percibida (niveles alto/muy alto): {util_positiva:.1f}%")
-print(f"Preparación percibida (niveles alto/muy alto): {prep_positiva:.1f}%")
-print(f"\nBRECHA IDENTIFICADA: {util_positiva - prep_positiva:.1f} puntos porcentuales")
-
-print("\nDISTRIBUCIÓN DETALLADA:")
-print("\nPercepción de utilidad:")
-for i, nivel in enumerate(niveles):
-    if utilidad_agrupada[i] > 0:
-        pct = utilidad_agrupada[i] / total_utilidad * 100
-        print(f"  {nivel.replace(chr(10), ' ')}: {utilidad_agrupada[i]} ({pct:.1f}%)")
-
-print("\nPreparación percibida:")
-for i, nivel in enumerate(niveles):
-    if preparacion_agrupada[i] > 0:
-        pct = preparacion_agrupada[i] / total_preparacion * 100
-        print(f"  {nivel.replace(chr(10), ' ')}: {preparacion_agrupada[i]} ({pct:.1f}%)")
-
-print("\n" + "="*70)
-print("CONCLUSIÓN: La paradoja se evidencia claramente en la diferencia entre")
-print("la alta valoración de la utilidad de la IAG y la baja autopercepción")
-print("de preparación para integrarla efectivamente en la enseñanza.")
-print("="*70)
 
 # ============================================================================
 
 print("\n" + "="*80)
-print("GENERANDO GRÁFICO: PERCEPCIÓN IA PARA ESTUDIANTES")
+print("GENERANDO GRÁFICO PERCEPCIÓN IA ESTUDIANTES (P19-P22)")
 print("="*80)
 
 col_evaluacion = '19. ¿Ha utilizado alguna herramienta de IA Generativa para evaluar el desempeño de los estudiantes?  '
@@ -369,9 +353,6 @@ preocupados = conteo_preocupacion.get('Si', 0) + conteo_preocupacion.get('Sí', 
 acuerdo_ensenar = conteo_acuerdo.get('Sí', 0) + conteo_acuerdo.get('Si', 0)
 conocen_proyectos = conteo_proyectos.get('Si', 0) + conteo_proyectos.get('Sí', 0)
 
-print("="*80)
-print("PERCEPCIÓN DOCENTE SOBRE IA PARA ESTUDIANTES (P19-P22)")
-print("="*80)
 print(f"Han usado IA para evaluar: {usan_evaluacion}/{total} ({usan_evaluacion/total*100:.1f}%)")
 print(f"Preocupados por mal uso: {preocupados}/{total} ({preocupados/total*100:.1f}%)")
 print(f"Acuerdo con enseñar IA: {acuerdo_ensenar}/{total} ({acuerdo_ensenar/total*100:.1f}%)")
@@ -417,14 +398,18 @@ ax.axvline(x=2.3, color='lightgray', linestyle=':', linewidth=1, alpha=0.5)
 
 plt.tight_layout()
 plt.savefig('graficos/percepcion_IA_estudiantes_p19_22_final.png', dpi=300, bbox_inches='tight')
-print("\nGráfico generado: graficos/percepcion_IA_estudiantes_p19_22_final.png")
-print("="*80)
+plt.close()
+print("Gráfico generado: graficos/percepcion_IA_estudiantes_p19_22_final.png")
 
 # ============================================================================
+
 print("\n" + "="*80)
 print("✓ TODOS LOS GRÁFICOS HAN SIDO GENERADOS EXITOSAMENTE")
 print("="*80)
+print("Gráficos generados:")
+print("  1. Gráficos individuales (preguntas 6-22)")
+print("  2. Gráfico comparativo utilidad vs preparación (preguntas 16-17)")
+print("  3. Gráfico percepción IA estudiantes (preguntas 19-22)")
+print("="*80)
 print(f"✓ Los gráficos se guardaron en la carpeta: {os.path.abspath('graficos')}")
 print("="*80)
-
-plt.show()
